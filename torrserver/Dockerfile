@@ -1,13 +1,15 @@
 ### Build TorrServer web UI
-FROM --platform=$BUILDPLATFORM node:16-alpine AS front
+FROM --platform=$BUILDPLATFORM node:20-alpine AS front
 
 WORKDIR /app
 
 ENV REACT_APP_SERVER_HOST="." \
     PUBLIC_URL=""
+ENV NODE_OPTIONS=--openssl-legacy-provider
 
 COPY src/web/package.json src/web/yarn.lock ./
-RUN yarn install
+RUN --mount=type=cache,target=/usr/local/share/.cache/yarn \
+    yarn install --frozen-lockfile --network-timeout 600000
 
 COPY src/web ./
 RUN yarn run build

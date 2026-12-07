@@ -235,7 +235,7 @@ jobs:
 
       - name: Verify target multi-arch image
         id: verify_image
-        if: ${{ !cancelled() && (steps.decision.outputs.build != 'true' || steps.build_image.outcome == 'success') }}
+        if: ${{ success() && steps.decision.outcome == 'success' && (steps.decision.outputs.build == 'false' || steps.build_image.outcome == 'success') }}
         shell: bash
         env:
           TARGET_VERSION: ${{ steps.versions.outputs.target_version }}

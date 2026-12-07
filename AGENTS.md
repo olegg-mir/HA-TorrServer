@@ -260,6 +260,8 @@ A corrupt patch usually means the unified diff hunk counts/content are malformed
 
 Open `Build and publish Home Assistant image` and locate the first real `ERROR` above the final Buildx failure.
 
+If Yarn reports an incompatible Node engine, compare the frontend base image and build flags with the Dockerfile at the exact selected upstream tag. MatriX.152 requires a newer Node version than the old Node 16 image; the HA build uses upstream's Node 20 Alpine image, OpenSSL compatibility flag and frozen lockfile. Do not bypass engine checks or regenerate upstream dependency locks merely to make CI pass. Review upstream build requirements again when they change.
+
 ### Image verification failure
 
 Open `Verify target multi-arch image`. Both `amd64` and `arm64` must be present in the manifest.
