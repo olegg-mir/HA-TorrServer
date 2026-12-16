@@ -242,6 +242,10 @@ Use the first failed workflow step, not only the top-level exit code.
 
 Common cases:
 
+### Upstream API failure
+
+Open `Resolve upstream release`. The December 2026 intermittent HTTP 403 failures occurred during unauthenticated requests to the public upstream release API. The workflow now authenticates with the built-in repository `GITHUB_TOKEN` (via step-local `GH_TOKEN`); no personal token is required. Inspect the HTTP status, GitHub API message, and rate-limit headers in the log. Network errors and HTTP 5xx responses receive up to three attempts with backoff; HTTP 403/429 stop without retrying to respect API limits. Never log the token or request authorization header. A failed API lookup must leave the published app version unchanged.
+
 ### Patch failure
 
 Look at `Verify and apply Home Assistant patches`.

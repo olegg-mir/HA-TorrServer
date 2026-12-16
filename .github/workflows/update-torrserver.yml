@@ -33,6 +33,8 @@ jobs:
       - name: Resolve upstream release
         id: versions
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
@@ -43,7 +45,48 @@ jobs:
 
           # Upstream /latest can point to Silo, an incomplete rewrite.
           # Only the stable MatriX series is currently supported.
-          curl -fsSL -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28" "https://api.github.com/repos/YouROK/TorrServer/releases?per_page=100" > "$releases_json"
+          # Authenticate to avoid the shared unauthenticated IP rate limit.
+          # Retry only temporary network/server errors; do not hammer a rate-limited API.
+          headers="$RUNNER_TEMP/upstream-release-headers.txt"
+          endpoint="https://api.github.com/repos/YouROK/TorrServer/releases?per_page=100"
+          for attempt in 1 2 3; do
+            : > "$headers"
+            : > "$releases_json"
+            curl_status=0
+            http_status="$(curl --silent --show-error --connect-timeout 15 --max-time 60 \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              --dump-header "$headers" --output "$releases_json" \
+              --write-out '%{http_code}' "$endpoint")" || curl_status=$?
+
+            if [[ "$curl_status" == 0 && "$http_status" == 200 ]]; then
+              echo "GitHub API release list retrieved successfully"
+              break
+            fi
+
+            echo "Upstream release request attempt $attempt: HTTP $http_status, curl exit $curl_status"
+            grep -Ei '^(x-ratelimit-(limit|remaining|reset|resource)|retry-after|x-github-request-id):' "$headers" || true
+            message="$(jq -r 'if type == "object" then (.message // empty) else empty end' "$releases_json" 2>/dev/null || true)"
+            if [[ -n "$message" ]]; then
+              printf 'GitHub API message: %s\n' "$message"
+            fi
+
+            if [[ "$http_status" == 403 || "$http_status" == 429 ]]; then
+              echo "::error::GitHub API refused or rate-limited the authenticated request (HTTP $http_status). See rate-limit headers and API message above. No automatic retry for this response."
+              exit 1
+            fi
+            if [[ "$attempt" == 3 ]] || [[ "$curl_status" == 0 && ! "$http_status" =~ ^5[0-9][0-9]$ ]]; then
+              echo "::error::Unable to retrieve upstream releases (HTTP $http_status, curl exit $curl_status)"
+              exit 1
+            fi
+            sleep "$((attempt * 15))"
+          done
+
+          if ! jq -e 'type == "array"' "$releases_json" >/dev/null; then
+            echo "::error::GitHub API did not return a valid release list"
+            exit 1
+          fi
           jq -c 'first(.[] | select(.draft == false and .prerelease == false and (.tag_name | startswith("MatriX."))))' "$releases_json" > "$release_json"
           if [[ ! -s "$release_json" ]]; then
             echo "::error::No supported MatriX release found among the newest 100 upstream releases"
